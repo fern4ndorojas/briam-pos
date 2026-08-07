@@ -1,0 +1,10 @@
+{
+  "name": "briam-pos-v4-pro",
+  "version": "4.0.0",
+  "private": true,
+  "scripts": {
+    "install:all": "npm install --prefix briam-backend && npm install --prefix briam-frontend --legacy-peer-deps",
+    "build": "npm run build --prefix briam-frontend",
+    "start": "npm start --prefix briam-backend"
+  }
+}

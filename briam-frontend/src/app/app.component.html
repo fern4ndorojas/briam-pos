@@ -1,0 +1,179 @@
+<div *ngIf="!token" class="login-shell">
+  <div class="login-card">
+    <div class="brand-ring"><img src="assets/briam-logo.png" alt="BRIAM Broastería"></div>
+    <p class="eyebrow">SISTEMA DE VENTAS</p>
+    <h1>Bienvenido a BRIAM POS</h1>
+    <p class="muted">Registra pedidos, cobra y guarda cada venta automáticamente.</p>
+    <form (ngSubmit)="login()">
+      <label>Usuario</label>
+      <input [(ngModel)]="usuarioLogin" name="usuario" autocomplete="username" placeholder="admin" required>
+      <label>Contraseña</label>
+      <div class="password-wrap"><input [(ngModel)]="password" name="password" [type]="mostrarPassword?'text':'password'" autocomplete="current-password" placeholder="••••••••" required><button type="button" (click)="mostrarPassword=!mostrarPassword">{{ mostrarPassword ? 'Ocultar' : 'Ver' }}</button></div>
+      <label class="remember"><input type="checkbox" [(ngModel)]="recordar" name="recordar"> Recordar usuario</label>
+      <button class="primary" type="submit">Ingresar al sistema</button>
+      <p *ngIf="loginError" class="error">{{ loginError }}</p>
+    </form>
+    <small>BRIAM Broastería · Caja segura y guardado automático</small>
+  </div>
+</div>
+
+<div *ngIf="token" class="app-shell">
+  <header>
+    <div class="header-brand"><img src="assets/briam-logo.png" alt="BRIAM"><div><strong>BRIAM POS</strong><span>Broastería & ventas</span></div></div>
+    <nav class="top-nav">
+      <button [class.active]="vista==='caja'" (click)="cambiarVista('caja')">🍗 Caja</button>
+      <button *ngIf="rol==='ADMIN'" [class.active]="vista==='dashboard'" (click)="cambiarVista('dashboard')">📊 Dashboard</button>
+      <button *ngIf="rol==='ADMIN'" [class.active]="vista==='historial'" (click)="cambiarVista('historial')">🧾 Historial</button>
+      <button *ngIf="rol==='ADMIN'" [class.active]="vista==='usuarios'" (click)="cambiarVista('usuarios')">👥 Cajeros</button>
+    </nav>
+    <div class="header-actions">
+      <div class="live-time"><b>{{ ahora | date:'HH:mm:ss' }}</b><span>{{ ahora | date:'dd/MM/yyyy' }}</span></div>
+      <button *ngIf="rol==='ADMIN'" class="close-day" (click)="abrirCierre()">Cierre del día</button>
+      <span class="role-pill" [class.cashier]="rol==='CAJERO'">{{ rol==='ADMIN' ? 'ADMINISTRADOR' : 'CAJERO' }}</span><span class="user-pill">{{ usuario }}</span><button class="ghost" (click)="logout()">Salir</button>
+    </div>
+  </header>
+
+  <main *ngIf="vista==='caja'" class="pos-main">
+    <section class="catalog">
+      <div class="section-title"><div><span>CAJA RÁPIDA</span><h2>Selecciona los productos</h2></div><div class="clock">{{ unidades }} unidades en pedido</div></div>
+      <section class="order-types" aria-label="Tipo de pedido">
+        <button *ngFor="let tipo of ['MESA_1','MESA_2','PARA_LLEVAR']"
+                [class.active]="tipoPedido===tipo"
+                [class.occupied]="ocupado($any(tipo))"
+                (click)="seleccionarPedido($any(tipo))">
+          <span class="order-type-icon">{{ iconoTipo($any(tipo)) }}</span>
+          <span><b>{{ etiquetaTipo($any(tipo)) }}</b><small>{{ ocupado($any(tipo)) ? unidadesTipo($any(tipo)) + ' unidad(es) · S/ ' + (totalTipo($any(tipo)) | number:'1.2-2') : 'Libre' }}</small></span>
+        </button>
+      </section>
+      <nav class="categories"><button *ngFor="let c of categorias" [class.active]="categoria===c" (click)="categoria=c">{{ c }}</button></nav>
+      <div class="product-grid">
+        <button class="product-card" *ngFor="let p of visibles" (click)="agregar(p)">
+          <span class="category-tag">{{ p.categoria }}</span><strong>{{ p.nombre }}</strong>
+          <span class="price">S/ {{ p.precio | number:'1.2-2' }}</span><span class="add">+ Agregar al pedido</span>
+        </button>
+      </div>
+    </section>
+
+    <aside class="order-panel">
+      <div class="order-head"><div><span>{{ etiquetaTipo() | uppercase }}</span><h2>{{ carrito.length ? unidades + ' unidad(es)' : 'Sin productos' }}</h2></div><button class="trash" (click)="limpiar()" [disabled]="!carrito.length">Vaciar</button></div>
+      <div class="empty" *ngIf="!carrito.length"><div>🍗</div><strong>{{ etiquetaTipo() }} está libre</strong><p>Toca un producto para iniciar o editar este pedido.</p></div>
+      <div class="items" *ngIf="carrito.length">
+        <div class="item" *ngFor="let item of carrito">
+          <div class="item-info"><strong>{{ item.nombre }}</strong><span>S/ {{ item.precio | number:'1.2-2' }} c/u</span></div>
+          <div class="qty"><button (click)="cambiar(item,-1)">−</button><b>{{ item.cantidad }}</b><button (click)="cambiar(item,1)">+</button></div>
+          <strong>S/ {{ item.precio * item.cantidad | number:'1.2-2' }}</strong>
+        </div>
+      </div>
+      <div class="pay" *ngIf="carrito.length"><label>¿Cómo pagó el cliente?</label><div class="pay-grid">
+        <button [class.selected]="metodoPago==='EFECTIVO'" (click)="metodoPago='EFECTIVO'">💵 Efectivo</button>
+        <button [class.selected]="metodoPago==='YAPE'" (click)="metodoPago='YAPE'">📱 Yape</button>
+        <button [class.selected]="metodoPago==='PLIN'" (click)="metodoPago='PLIN'">📲 Plin</button>
+      </div></div>
+      <div class="totals"><div><span>Total a cobrar</span><strong>S/ {{ total | number:'1.2-2' }}</strong></div>
+        <button class="checkout" [disabled]="!carrito.length || guardando" (click)="cobrar()">{{ guardando ? 'Guardando...' : 'Cobrar y guardar' }}</button>
+        <p class="message" *ngIf="mensaje">{{ mensaje }}</p>
+      </div>
+    </aside>
+  </main>
+
+  <section *ngIf="vista==='dashboard'" class="workspace">
+    <div class="page-head"><div><span>CONTROL DEL NEGOCIO</span><h1>Dashboard de ventas</h1><p class="dash-sub">Resumen actualizado de hoy, esta semana y este mes.</p></div><button class="refresh" (click)="cargarDashboard()">↻ Actualizar</button></div>
+    <div class="loading" *ngIf="cargandoDashboard">Cargando dashboard...</div>
+    <ng-container *ngIf="dashboard && !cargandoDashboard">
+      <div class="period-grid">
+        <article class="period-card today"><span>💰 VENTAS DE HOY</span><strong>S/ {{ dashboard.periodos.hoy.total | number:'1.2-2' }}</strong><small>{{ dashboard.periodos.hoy.pedidos }} pedido(s)</small></article>
+        <article class="period-card"><span>📅 ESTA SEMANA</span><strong>S/ {{ dashboard.periodos.semana.total | number:'1.2-2' }}</strong><small>{{ dashboard.periodos.semana.pedidos }} pedido(s)</small></article>
+        <article class="period-card"><span>🗓️ ESTE MES</span><strong>S/ {{ dashboard.periodos.mes.total | number:'1.2-2' }}</strong><small>{{ dashboard.periodos.mes.pedidos }} pedido(s)</small></article>
+        <article class="period-card"><span>🔥 MÁS VENDIDO HOY</span><strong class="product-leader">{{ dashboard.topProducto?.nombre || 'Sin ventas' }}</strong><small *ngIf="dashboard.topProducto">{{ dashboard.topProducto.cantidad }} unidad(es) · S/ {{ dashboard.topProducto.importe | number:'1.2-2' }}</small><small *ngIf="!dashboard.topProducto">Todavía no hay ventas</small></article>
+      </div>
+
+      <div class="dashboard-grid dashboard-grid-wide">
+        <article class="panel sales-trend">
+          <div class="panel-title"><div><span>ÚLTIMOS 7 DÍAS</span><h3>Ventas por día</h3></div><small>Altura proporcional al total vendido</small></div>
+          <div class="bar-chart" *ngIf="dashboard.porDia.length">
+            <div class="bar-column" *ngFor="let d of dashboard.porDia">
+              <div class="bar-value">S/ {{ d.total | number:'1.0-0' }}</div>
+              <div class="bar-track"><div class="bar-fill" [style.height.%]="alturaDia(d.total)"></div></div>
+              <b>{{ etiquetaDia(d.fecha) }}</b><small>{{ d.pedidos }} ped.</small>
+            </div>
+          </div>
+          <p class="no-sales" *ngIf="!dashboard.porDia.length">Todavía no hay ventas en los últimos 7 días.</p>
+        </article>
+
+        <article class="panel"><h3>Métodos de pago de hoy</h3><div class="method-line"><span>💵 Efectivo</span><b>S/ {{ dashboard.resumen.efectivo | number:'1.2-2' }}</b></div><div class="method-line"><span>📱 Yape</span><b>S/ {{ dashboard.resumen.yape | number:'1.2-2' }}</b></div><div class="method-line"><span>📲 Plin</span><b>S/ {{ dashboard.resumen.plin | number:'1.2-2' }}</b></div><div class="method-total"><span>Total de hoy</span><strong>S/ {{ dashboard.resumen.total | number:'1.2-2' }}</strong></div></article>
+      </div>
+
+      <article class="panel recent-panel"><div class="panel-title"><div><span>MOVIMIENTO EN CAJA</span><h3>Últimas ventas de hoy</h3></div><small>Haz clic para ver el ticket</small></div><button class="recent-sale" *ngFor="let v of dashboard.recientes" (click)="verTicket(v.id)"><span><b>{{ v.numero_ticket }}</b><small>{{ v.fecha_hora | date:'HH:mm' }} · {{ etiquetaTipo(v.tipo_pedido || 'PARA_LLEVAR') }} · {{ v.metodo_pago }}</small></span><strong>S/ {{ v.total | number:'1.2-2' }}</strong></button><p class="no-sales" *ngIf="!dashboard.recientes.length">Todavía no hay ventas hoy.</p></article>
+    </ng-container>
+  </section>
+
+  <section *ngIf="vista==='historial'" class="workspace">
+    <div class="page-head"><div><span>VENTAS GUARDADAS</span><h1>Historial de ventas</h1></div><button class="refresh" (click)="cargarHistorial()">↻ Actualizar</button></div>
+    <div class="history-tools"><input [(ngModel)]="busqueda" placeholder="Buscar ticket, método, cajero o total..."><span>{{ ventasFiltradas.length }} resultado(s)</span></div>
+    <div class="history-table">
+      <div class="history-row history-head"><span>Ticket</span><span>Fecha</span><span>Pedido</span><span>Pago</span><span>Cajero</span><span>Total</span><span></span></div>
+      <div class="history-row" *ngFor="let v of ventasFiltradas"><b>{{ v.numero_ticket }}</b><span>{{ v.fecha_hora | date:'dd/MM/yyyy HH:mm' }}</span><span class="order-badge">{{ etiquetaTipo(v.tipo_pedido || 'PARA_LLEVAR') }}</span><span class="payment-badge">{{ v.metodo_pago }}</span><span>{{ v.usuario || '—' }}</span><strong>S/ {{ v.total | number:'1.2-2' }}</strong><button (click)="verTicket(v.id)">Ver ticket</button></div>
+      <div class="no-sales" *ngIf="!cargandoHistorial && !ventasFiltradas.length">No hay ventas para mostrar.</div>
+      <div class="loading" *ngIf="cargandoHistorial">Cargando historial...</div>
+    </div>
+  </section>
+  <section *ngIf="vista==='usuarios' && rol==='ADMIN'" class="workspace">
+    <div class="page-head"><div><span>SEGURIDAD Y ACCESOS</span><h1>Administrador y cajeros</h1></div><button class="refresh" (click)="cargarUsuarios()">↻ Actualizar</button></div>
+    <div class="users-layout">
+      <article class="panel create-user">
+        <h3>Crear nuevo cajero</h3>
+        <p>El cajero solo tendrá acceso a Caja, Mesa 1, Mesa 2, Para llevar y cobros.</p>
+        <label>Nombre</label><input [(ngModel)]="nuevoCajero.nombre" placeholder="Ej. María">
+        <label>Usuario</label><input [(ngModel)]="nuevoCajero.usuario" placeholder="Ej. cajero2">
+        <label>Contraseña</label><input [(ngModel)]="nuevoCajero.password" type="password" placeholder="Mínimo 6 caracteres">
+        <button class="checkout" type="button" (click)="crearCajero()">Crear cajero</button>
+        <p class="message" *ngIf="usuarioMensaje">{{ usuarioMensaje }}</p>
+      </article>
+      <article class="panel">
+        <h3>Usuarios del sistema</h3>
+        <div class="loading" *ngIf="cargandoUsuarios">Cargando usuarios...</div>
+        <div class="user-row" *ngFor="let u of usuariosSistema">
+          <div><b>{{ u.nombre }}</b><small>{{ u.usuario }} · {{ u.rol }}</small></div>
+          <span class="user-status" [class.off]="!u.activo">{{ u.activo ? 'Activo' : 'Inactivo' }}</span>
+          <button *ngIf="u.rol==='CAJERO'" class="ghost small-btn" (click)="cambiarEstadoUsuario(u)">{{ u.activo ? 'Desactivar' : 'Activar' }}</button>
+        </div>
+      </article>
+    </div>
+    <article class="panel audit-panel">
+      <h3>Actividad reciente</h3>
+      <div class="audit-row" *ngFor="let a of auditoria"><span>{{ a.fecha_hora | date:'dd/MM HH:mm' }}</span><b>{{ a.usuario || 'Sistema' }}</b><span>{{ a.accion }}</span><small>{{ a.detalle || '—' }}</small></div>
+      <p class="no-sales" *ngIf="!auditoria.length">Aún no hay actividad registrada.</p>
+    </article>
+  </section>
+</div>
+
+<div class="modal-backdrop" *ngIf="ticketAbierto && ticket" (click)="cerrarTicket()">
+  <section class="ticket-modal" (click)="$event.stopPropagation()">
+    <button class="modal-x" (click)="cerrarTicket()">×</button>
+    <img src="assets/briam-logo.png" alt="BRIAM"><h2>BRIAM BROASTERÍA</h2><p class="ticket-sub">Ticket {{ ticket.numero_ticket }}</p>
+    <div class="ticket-meta"><span>{{ ticket.fecha_hora | date:'dd/MM/yyyy HH:mm' }}</span><span>{{ etiquetaTipo(ticket.tipo_pedido || 'PARA_LLEVAR') }} · {{ ticket.metodo_pago }}</span></div>
+    <div class="ticket-items"><div *ngFor="let i of ticket.items"><span>{{ i.nombre }} <b>x{{ i.cantidad }}</b></span><strong>S/ {{ i.subtotal | number:'1.2-2' }}</strong></div></div>
+    <div class="ticket-total"><span>TOTAL</span><strong>S/ {{ ticket.total | number:'1.2-2' }}</strong></div>
+    <p class="thanks">Gracias por su compra 🍗</p>
+    <button class="print-btn" (click)="imprimirTicket()">🖨️ Imprimir ticket</button>
+  </section>
+</div>
+
+<div class="modal-backdrop" *ngIf="cierreAbierto" (click)="cerrarModal()">
+  <section class="close-modal" (click)="$event.stopPropagation()">
+    <button class="modal-x" (click)="cerrarModal()">×</button>
+    <div class="close-title"><span>CIERRE DE CAJA</span><h2>Resumen del día</h2><p>Calculado directamente desde todas las ventas guardadas en MySQL.</p></div>
+    <div class="loading" *ngIf="cargandoCierre">Calculando ventas...</div>
+    <ng-container *ngIf="resumen && !cargandoCierre">
+      <div class="summary-hero"><div><span>VENTA TOTAL</span><strong>S/ {{ resumen.total | number:'1.2-2' }}</strong></div><div><span>PEDIDOS</span><strong>{{ resumen.pedidos }}</strong></div></div>
+      <div class="method-cards"><div><span>💵 Efectivo</span><b>S/ {{ resumen.efectivo | number:'1.2-2' }}</b></div><div><span>📱 Yape</span><b>S/ {{ resumen.yape | number:'1.2-2' }}</b></div><div><span>📲 Plin</span><b>S/ {{ resumen.plin | number:'1.2-2' }}</b></div></div>
+      <div class="sold-list"><div class="sold-head"><b>Productos vendidos</b><span>{{ resumen.productos.length }} productos diferentes</span></div><div class="sold-row" *ngFor="let p of resumen.productos"><span>{{ p.nombre }}</span><b>x{{ p.cantidad }}</b><strong>S/ {{ p.importe | number:'1.2-2' }}</strong></div><div class="no-sales" *ngIf="!resumen.productos.length">Todavía no hay ventas registradas hoy.</div></div>
+      <div class="mail-status" [class.ready]="correoEstado?.configured">
+        <div><span>📧 CORREO DE CIERRE</span><strong>{{ correoEstado?.configured ? 'Gmail configurado' : 'Gmail pendiente de configurar' }}</strong><small *ngIf="correoEstado?.to">Destino: {{ correoEstado?.to }}</small></div>
+        <button class="mail-test-btn" [disabled]="probandoCorreo || !correoEstado?.configured" (click)="probarCorreo()">{{ probandoCorreo ? 'Enviando...' : 'Enviar prueba' }}</button>
+      </div>
+      <div class="close-actions"><button class="pdf-btn" (click)="descargarPdf()">⬇ Descargar PDF</button><button class="send-btn" [disabled]="cerrando" (click)="cerrarCaja()">{{ cerrando ? 'Procesando...' : '📧 Cerrar caja y enviar Gmail' }}</button></div>
+    </ng-container>
+    <p class="close-message" *ngIf="cierreMensaje">{{ cierreMensaje }}</p>
+  </section>
+</div>
